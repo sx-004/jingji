@@ -1,0 +1,57 @@
+#!/usr/bin/env python3
+"""用 163 邮箱发告警信。Telegram 挂掉时的备用通道，不依赖 VPN。
+
+环境变量：
+  SMTP_USER   发件邮箱（需在 163 后台开启 SMTP 并拿到客户端授权码）
+  SMTP_PASS   客户端授权码，不是登录密码
+  SMTP_TO     收件邮箱，逗号分隔；默认发给 SMTP_USER 自己
+  SMTP_HOST   默认 smtp.163.com，端口 465(SSL) / 587(STARTTLS)
+"""
+import os
+import smtplib
+import ssl
+import sys
+from email.message import EmailMessage
+from email.utils import formataddr, formatdate
+
+
+def main() -> int:
+    user = (os.environ.get("SMTP_USER") or "").strip()
+    password = (os.environ.get("SMTP_PASS") or "").strip()
+    if not user or not password:
+        print("SMTP_USER / SMTP_PASS 未配置，跳过邮件告警")
+        return 2
+    body = " ".join(sys.argv[1:]) or "（无内容）"
+    recipients = [x.strip() for x in (os.environ.get("SMTP_TO") or "").split(",") if x.strip()]
+    if not recipients:
+        recipients = [user]
+    host = (os.environ.get("SMTP_HOST") or "smtp.163.com").strip()
+    port = int((os.environ.get("SMTP_PORT") or "465").strip())
+
+    msg = EmailMessage()
+    msg["From"] = formataddr(("监控告警", user))
+    msg["To"] = ", ".join(recipients)
+    msg["Subject"] = os.environ.get("SMTP_SUBJECT") or "【监控告警】NAS 定时任务异常"
+    msg["Date"] = formatdate(localtime=True)
+    msg.set_content(body)
+
+    try:
+        if port == 465:
+            ctx = ssl.create_default_context()
+            with smtplib.SMTP_SSL(host, port, timeout=25, context=ctx) as s:
+                s.login(user, password)
+                s.send_message(msg, from_addr=user, to_addrs=recipients)
+        else:
+            with smtplib.SMTP(host, port, timeout=25) as s:
+                s.starttls(context=ssl.create_default_context())
+                s.login(user, password)
+                s.send_message(msg, from_addr=user, to_addrs=recipients)
+    except Exception as exc:  # noqa: BLE001
+        print(f"邮件告警发送失败: {type(exc).__name__}: {exc}")
+        return 1
+    print(f"邮件告警已发往 {', '.join(recipients)}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -5,6 +5,7 @@
 """
 from __future__ import annotations
 
+import json
 import re
 import time
 import xml.etree.ElementTree as ET
@@ -140,6 +141,45 @@ def parse_feed(xml_text: str, route: sources.RssRoute) -> List[NewsItem]:
     return items
 
 
+WSCN_API = ("https://api-one-wscn.awtmt.com/apiv1/content/lives"
+            "?channel=global-channel&client=pc&limit=30")
+
+
+def fetch_wscn_direct(route: sources.RssRoute, *, since_ms: int, stamp: int,
+                      timeout: float, retries: int, started: float) -> Optional[RouteResult]:
+    """华尔街见闻官方快讯接口（实测 200），成功即返回；失败返回 None 交给 RSSHub 兜底。"""
+    result = http.fetch(WSCN_API, timeout=timeout, retries=retries,
+                        headers={"Accept": "application/json"})
+    if not result.ok:
+        return None
+    try:
+        payload = json.loads(result.text())
+        rows = ((payload.get("data") or {}).get("items") or [])
+    except (ValueError, AttributeError):
+        return None
+    items: List[NewsItem] = []
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        ts = row.get("display_time")
+        if not isinstance(ts, (int, float)):
+            continue
+        published_ms = int(ts * 1000)
+        if not (since_ms <= published_ms <= stamp + 5 * 60_000):
+            continue
+        text = str(row.get("content_text") or row.get("title") or "").strip()
+        if not text:
+            continue
+        link = str(row.get("uri") or "")
+        if not link.startswith("http"):
+            link = f"https://wallstreetcn.com/livenews/{row.get('id')}"
+        items.append(NewsItem(source=route.id, label=route.label, title=text[:200],
+                              url=link, published_ms=published_ms, summary=text[:200]))
+    return RouteResult(name=route.id, label=route.label, ok=True, status="ok",
+                       items=items, instance="wscn_api",
+                       duration_ms=int((time.time() - started) * 1000))
+
+
 def fetch_route(route: sources.RssRoute, *, since_ms: int, now_ms: Optional[int] = None,
                 timeout: float = 25.0, retries: int = 1,
                 instances: Optional[List[str]] = None) -> RouteResult:
@@ -149,6 +189,12 @@ def fetch_route(route: sources.RssRoute, *, since_ms: int, now_ms: Optional[int]
     tried: List[str] = []
     last_status = ""
     last_error = ""
+    if route.direct_api == "wscn":
+        direct = fetch_wscn_direct(route, since_ms=since_ms, stamp=stamp,
+                                   timeout=timeout, retries=retries, started=started)
+        if direct is not None:
+            return direct
+        tried.append("wscn_api")
     for base in (instances or sources.RSS_INSTANCES):
         base = base.rstrip("/")
         tried.append(base)

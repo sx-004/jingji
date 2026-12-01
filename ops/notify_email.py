@@ -15,13 +15,22 @@ from email.message import EmailMessage
 from email.utils import formataddr, formatdate
 
 
+def _safe_text(value: str) -> str:
+    """把日志里带进来的代理字符（surrogate）替换掉，否则 set_content 会抛 UnicodeEncodeError。
+
+    飞牛上的中文日志偶尔含坏字节，Python 以 surrogateescape 读进来后送给 email 模块就炸，
+    结果告警邮件发不出去——第二道防线失效，所以这里必须先净化。
+    """
+    return str(value).encode("utf-8", "replace").decode("utf-8")
+
+
 def main() -> int:
     user = (os.environ.get("SMTP_USER") or "").strip()
     password = (os.environ.get("SMTP_PASS") or "").strip()
     if not user or not password:
         print("SMTP_USER / SMTP_PASS 未配置，跳过邮件告警")
         return 2
-    body = " ".join(sys.argv[1:]) or "（无内容）"
+    body = _safe_text(" ".join(sys.argv[1:]) or "（无内容）")
     recipients = [x.strip() for x in (os.environ.get("SMTP_TO") or "").split(",") if x.strip()]
     if not recipients:
         recipients = [user]
@@ -31,7 +40,7 @@ def main() -> int:
     msg = EmailMessage()
     msg["From"] = formataddr(("监控告警", user))
     msg["To"] = ", ".join(recipients)
-    msg["Subject"] = os.environ.get("SMTP_SUBJECT") or "【监控告警】NAS 定时任务异常"
+    msg["Subject"] = _safe_text(os.environ.get("SMTP_SUBJECT") or "【监控告警】NAS 定时任务异常")
     msg["Date"] = formatdate(localtime=True)
     msg.set_content(body)
 

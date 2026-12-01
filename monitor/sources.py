@@ -19,6 +19,8 @@ class RssRoute:
     label: str
     verified_at: str = "2026-11-18"
     enabled: bool = True
+    # 有官方直连接口时优先走它，RSSHub 退为备用（如 wscn-global）
+    direct_api: str = ""
 
 
 # 公共实例，前面的挂了自动换下一个；官方 rsshub.app 403，不用。
@@ -29,7 +31,8 @@ RSS_INSTANCES: List[str] = [
 ]
 
 RSS_ROUTES: List[RssRoute] = [
-    RssRoute("wscn-global", "/wallstreetcn/live/global", "华尔街见闻全球快讯"),
+    RssRoute("wscn-global", "/wallstreetcn/live/global", "华尔街见闻全球快讯",
+             direct_api="wscn"),
     RssRoute("yicai-brief", "/yicai/brief", "第一财经简报"),
     RssRoute("caixin-latest", "/caixin/latest", "财新"),
     RssRoute("jin10", "/jin10", "金十数据"),

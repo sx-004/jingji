@@ -28,7 +28,7 @@ TZ = timezone(timedelta(hours=8))
 # 仓名 -> 允许的最大间隔（分钟）。比 cron 周期宽裕，容忍偶发延迟。
 REPOS = {
     "jiaoyisuo-jiankong": 60,     # cron 13,43（30 分钟）→ 2 倍即 60
-    "jujing-zhuanzhang": 35,      # cron 2,17,32,47（15 分钟）
+    "jujing-zhuanzhang": 65,      # cron 5,35（30 分钟）；2 倍即 60，留 5 分钟余量
     "bianquan-xinwen": 120,       # 每小时 28 分
     "redian-shijian": 120,        # 每小时 51 分
     "guanjianci-jiance": 120,     # 每小时 37 分

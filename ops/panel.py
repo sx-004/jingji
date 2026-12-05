@@ -29,7 +29,7 @@ MINUTES = {"jiaoyisuo-jiankong": 13, "jujing-zhuanzhang": 5, "bianquan-xinwen": 
 INTERVALS = [15, 20, 30, 60, 120, 180, 360, 720]
 # 各仓设计频率（面板没配置时用这个），别改成全是 60
 BEAR_INTERVALS = {"jiaoyisuo-jiankong": 15}  # 熊市：交易所调密到 15 分钟
-DEFAULT_INTERVALS = {"jiaoyisuo-jiankong": 30, "jujing-zhuanzhang": 15,
+DEFAULT_INTERVALS = {"jiaoyisuo-jiankong": 30, "jujing-zhuanzhang": 30,
                      "bianquan-xinwen": 60, "redian-shijian": 60,
                      "guanjianci-jiance": 60, "jingji": 60}
 

@@ -37,20 +37,28 @@ REPOS = {
 LINE = re.compile(r"^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})\+08:00\s+(\S+)\s+exit=(\d+)")
 
 
-def last_run(repo: str):
-    """返回 (最后运行时间, 退出码)；找不到返回 (None, None)。"""
+def recent_runs(repo: str, count: int = 2):
+    """返回该仓最近 count 轮 [(时间, 退出码)]，按时间正序；不够就有几条给几条。"""
+    found = []
     for day in range(0, 3):
         path = LOGS / f"{repo}-{(datetime.now(TZ) - timedelta(days=day)).strftime('%Y%m%d')}.log"
         if not path.exists():
             continue
-        last = None
         for line in path.read_text(encoding="utf-8", errors="ignore").splitlines():
             m = LINE.match(line.strip())
             if m and m.group(2) == repo:
-                last = (datetime.strptime(m.group(1), "%Y-%m-%dT%H:%M:%S").replace(tzinfo=TZ), int(m.group(3)))
-        if last:
-            return last
-    return None, None
+                found.append((datetime.strptime(m.group(1), "%Y-%m-%dT%H:%M:%S").replace(tzinfo=TZ),
+                              int(m.group(3))))
+        if len(found) >= count:
+            break
+    found.sort(key=lambda item: item[0])
+    return found[-count:]
+
+
+def last_run(repo: str):
+    """返回 (最后运行时间, 退出码)；找不到返回 (None, None)。"""
+    runs = recent_runs(repo, 1)
+    return runs[-1] if runs else (None, None)
 
 
 TS_ANY = re.compile(r"^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})\+08:00")
@@ -212,7 +220,12 @@ def main() -> int:
         elif now - ran_at > timedelta(minutes=limit):
             problems.append(f"{repo}：已 {int((now - ran_at).total_seconds() // 60)} 分钟没跑（上限 {limit}）")
         elif code is not None and code > 1:
-            problems.append(f"{repo}：上次运行退出码 {code}（真故障）")
+            # 2026-12-11：单轮失败不再告警。主人忙着时根本没空看，单轮抖动只是噪音；
+            # 只有连续两轮都是真故障才报，单轮失败由每日汇总里提一句。
+            recent = recent_runs(repo, 2)
+            if len(recent) >= 2 and all(code_ > 1 for _, code_ in recent):
+                codes = "、".join(str(code_) for _, code_ in recent)
+                problems.append(f"{repo}：连续两轮真故障（退出码 {codes}）")
 
     if subprocess.run(["pgrep", "-f", "mihomo"], capture_output=True).returncode != 0:
         problems.append("mihomo（代理）进程不在了")

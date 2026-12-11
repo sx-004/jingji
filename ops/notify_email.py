@@ -15,6 +15,36 @@ from email.message import EmailMessage
 from email.utils import formataddr, formatdate
 
 
+def _failure_gate() -> int:
+    """连续故障闸门：只有同一仓连续失败到阈值才真发邮件。
+
+    背景（2026-12-11）：主人忙时根本不看邮件和 Telegram，单轮失败发信只是噪音。
+    改成"连续 N 轮才发"，单轮抖动直接静默——由巡检任务每 2 小时报给定时任务管家。
+    环境变量 FAIL_GATE_FILE 指向计数文件；不设则该函数返回 1（每次都发，保持兼容）。
+    """
+    path = (os.environ.get("FAIL_GATE_FILE") or "").strip()
+    if not path:
+        return 1
+    try:
+        threshold = int(os.environ.get("FAIL_GATE_THRESHOLD") or "3")
+    except ValueError:
+        threshold = 3
+    current = 0
+    try:
+        with open(path, "r", encoding="utf-8") as handle:
+            current = int((handle.read() or "0").strip() or 0)
+    except (OSError, ValueError):
+        current = 0
+    current += 1
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write(str(current))
+    except OSError:
+        return 1
+    return current if current >= threshold else 0
+
+
 def _safe_text(value: str) -> str:
     """把日志里带进来的代理字符（surrogate）替换掉，否则 set_content 会抛 UnicodeEncodeError。
 
@@ -30,7 +60,13 @@ def main() -> int:
     if not user or not password:
         print("SMTP_USER / SMTP_PASS 未配置，跳过邮件告警")
         return 2
+    streak = _failure_gate()
+    if not streak:
+        print("连续故障未达阈值，本轮不发邮件（单轮抖动交给巡检报给定时任务管家）")
+        return 0
     body = _safe_text(" ".join(sys.argv[1:]) or "（无内容）")
+    if streak:
+        body = f"（同一仓已连续失败 {streak} 轮）\n" + body
     recipients = [x.strip() for x in (os.environ.get("SMTP_TO") or "").split(",") if x.strip()]
     if not recipients:
         recipients = [user]

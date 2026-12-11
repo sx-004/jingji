@@ -38,3 +38,16 @@ def test_ignores_old_failure(monkeypatch):
             encoding="utf-8")
         monkeypatch.setattr(wd, "LOGS", logs)
         assert wd.recent_push_failure(20) == ""
+
+
+def test_recent_runs_collects_two(monkeypatch):
+    with tempfile.TemporaryDirectory() as tmp:
+        logs = Path(tmp)
+        day = datetime.now(wd.TZ).strftime("%Y%m%d")
+        (logs / f"jingji-{day}.log").write_text(
+            "2026-12-11T08:00:00+08:00 jingji exit=2 elapsed=40s\n"
+            "2026-12-11T09:00:00+08:00 jingji exit=5 elapsed=41s\n",
+            encoding="utf-8")
+        monkeypatch.setattr(wd, "LOGS", logs)
+        runs = wd.recent_runs("jingji", 2)
+        assert [c for _, c in runs] == [2, 5]
